@@ -1,12 +1,14 @@
 import type { Square } from 'chess.js'
 import { Chess } from 'chess.js'
 import { useEffect, useMemo, useState } from 'react'
+import { evaluatePosition, gradeMove, type MoveGrade } from '../game/controller'
 import { loadPuzzles, nextPuzzle, puzzleMove, setFilter, setKind, showSolution, usePuzzleCount } from '../game/puzzles'
 import { filtersFor, kindOf, puzzlePosition, themeLabel, uciOf, type KindChoice } from '../lib/puzzle'
 import type { HeatMap } from '../lib/tactics'
 import { getState, useAppState } from '../state/store'
 import { themeById } from '../themes'
 import { Board } from './Board'
+import { GradeBadge } from './Panels'
 import { btn } from './GameScreen'
 
 export function PuzzleScreen() {
@@ -16,6 +18,7 @@ export function PuzzleScreen() {
   const count = usePuzzleCount()
   const [flash, setFlash] = useState<{ fen: string; uci: string } | null>(null)
   const [viewStep, setViewStep] = useState<number | null>(null)
+  const [grade, setGrade] = useState<{ uci: string; ok: boolean; result: MoveGrade | null; pending: boolean } | null>(null)
 
   useEffect(() => {
     void loadPuzzles().then(() => {
@@ -44,10 +47,21 @@ export function PuzzleScreen() {
   else if (cur?.feedback?.ok && viewStep === null && cur.puzzle.moves[step - 1] === cur.feedback.uci)
     heat[cur.feedback.uci.slice(2, 4) as Square] = { color: 'green', level: 2, reason: 'Correto' }
 
+  // Avalia a posição enquanto o jogador pensa, para a nota sair rápido depois do lance.
+  useEffect(() => {
+    if (settings.moveGrades && myTurn) void evaluatePosition(fen)
+  }, [settings.moveGrades, myTurn, fen])
+  useEffect(() => setGrade(null), [id])
+
   const onMove = (from: Square, to: Square, promotion?: string) => {
     const uci = uciOf({ from, to, promotion })
     const before = fen
     const result = puzzleMove(uci)
+    if (settings.moveGrades && result) {
+      const ok = result !== 'wrong'
+      setGrade({ uci, ok, result: null, pending: true })
+      void gradeMove(before, uci).then((g) => setGrade((cur) => (cur && cur.uci === uci ? { ...cur, result: g, pending: false } : cur)))
+    }
     if (result === 'wrong') {
       const c = new Chess(before)
       c.move({ from, to, promotion })
@@ -78,6 +92,13 @@ export function PuzzleScreen() {
   return (
     <main className="grid flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section className="mx-auto w-full max-w-[min(100%,calc(100vh-12rem))] lg:max-w-[calc(100vh-9rem)]">
+        {grade && (grade.pending ? (
+          <div className="mb-1.5 rounded-lg bg-stone-800 px-3 py-2 text-sm text-stone-500">Avaliando seu lance…</div>
+        ) : grade.result ? (
+          <div className="mb-1.5">
+            <GradeBadge prefix="Seu lance:" cls={grade.result.cls} note={grade.ok ? undefined : 'não é a solução do desafio'} />
+          </div>
+        ) : null)}
         <div className={`mb-1.5 flex items-start gap-2 rounded-lg border-l-4 px-3 py-2 text-sm font-semibold ${status.tone}`}>
           {cur && <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${defense ? 'bg-sky-700' : 'bg-rose-700'}`}>{defense ? '🛡️ Defesa' : '⚔️ Ataque'}</span>}
           <span>{status.text}</span>

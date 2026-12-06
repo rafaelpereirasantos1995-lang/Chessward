@@ -94,6 +94,8 @@ export interface Settings {
   coach: boolean
   /** Ameaças futuras calculadas pelo motor (mapa dinâmico). */
   threats: boolean
+  /** Nota de cada lance (Brilhante… Capivarada) também no Desafio e nos Testes. */
+  moveGrades: boolean
   tab: 'jogar' | 'testes' | 'estudos' | 'treinos' | 'evolucao'
 }
 

@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { useEffect, useMemo, useRef } from 'react'
-import { CLASS_INFO, formatScore, winPct, type PosEval } from '../lib/analysis'
+import { CLASS_INFO, formatScore, winPct, type MoveClass, type PosEval } from '../lib/analysis'
 import type { CoachMsg } from '../lib/coach'
 import { uciToMove } from '../game/controller'
 import type { GameSession } from '../state/types'
@@ -17,7 +17,23 @@ export function EvalBar({ ev, orientation, terminal }: { ev?: PosEval; orientati
   )
 }
 
-export function MoveList({ game, viewPly, onSelect, showReviews }: { game: GameSession; viewPly: number; onSelect: (ply: number) => void; showReviews: boolean }) {
+/** Nota de um lance. `bestSan` só é mostrado quando passado (no Desafio e nos Testes não revelamos o melhor lance). */
+export function GradeBadge({ cls, bestSan, prefix, note }: { cls: MoveClass; bestSan?: string; prefix?: string; note?: string }) {
+  const info = CLASS_INFO[cls]
+  const good = ['best', 'excellent', 'good', 'book', 'brilliant', 'great'].includes(cls)
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-stone-800 px-3 py-2 text-sm">
+      {prefix && <span className="text-stone-400">{prefix}</span>}
+      <span className="font-bold" style={{ color: info.color }}>
+        {info.symbol} {info.label}
+      </span>
+      {bestSan && !good && <span className="text-stone-400">· melhor era {bestSan}</span>}
+      {note && <span className="text-stone-400">· {note}</span>}
+    </div>
+  )
+}
+
+export function MoveList({ game, viewPly, onSelect, showReviews, reviewColor }: { game: GameSession; viewPly: number; onSelect: (ply: number) => void; showReviews: boolean; reviewColor?: 'w' | 'b' }) {
   const sans = useMemo(() => {
     const chess = new Chess(game.startFen)
     return game.moves.map((u) => chess.move(uciToMove(u)).san)
@@ -35,7 +51,8 @@ export function MoveList({ game, viewPly, onSelect, showReviews }: { game: GameS
         {[i, i + 1].map((j) => {
           if (j >= sans.length) return <span key={j} />
           const ply = j + 1
-          const r = showReviews ? game.reviews[ply] : undefined
+          const mover = new Chess(game.startFen).turn() === 'w' ? (j % 2 === 0 ? 'w' : 'b') : j % 2 === 0 ? 'b' : 'w'
+          const r = showReviews && (!reviewColor || reviewColor === mover) ? game.reviews[ply] : undefined
           const info = r ? CLASS_INFO[r.cls] : undefined
           return (
             <button
