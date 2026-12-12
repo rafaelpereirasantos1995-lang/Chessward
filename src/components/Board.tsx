@@ -1,5 +1,6 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { CLASS_INFO, type MoveClass } from '../lib/analysis'
 import type { HeatMap, HeatMark } from '../lib/tactics'
 import { pieceUrl, type BoardTheme } from '../themes'
 
@@ -26,6 +27,8 @@ interface Props {
   showCoords: boolean
   /** Às cegas: não desenha as peças nem os destinos possíveis. */
   hidePieces?: boolean
+  /** Selo com a nota do lance no canto da casa de destino (como nos vídeos de análise). */
+  badge?: { square: Square; cls: MoveClass } | null
 }
 
 const FILES = 'abcdefgh'
@@ -44,7 +47,7 @@ function heatStyle(mark: HeatMark | undefined) {
   return { background: `rgba(${rgb},${alpha})`, boxShadow: `inset 0 0 0 3px rgba(${rgb},${Math.min(1, alpha + 0.3)})` }
 }
 
-export function Board({ fen, orientation, movable, onMove, lastMove, heat, previewFor, arrows, theme, pieceSet, showCoords, hidePieces }: Props) {
+export function Board({ fen, orientation, movable, onMove, lastMove, heat, previewFor, arrows, theme, pieceSet, showCoords, hidePieces, badge }: Props) {
   const chess = useMemo(() => new Chess(fen), [fen])
   const boardRef = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<Square | null>(null)
@@ -155,6 +158,7 @@ export function Board({ fen, orientation, movable, onMove, lastMove, heat, previ
             </div>
           )}
           {isDest && piece && !hidePieces && <div className="absolute inset-[4%] rounded-full" style={{ boxShadow: `inset 0 0 0 5px ${pv ? (pv.color === 'red' ? 'rgba(185,28,28,0.85)' : 'rgba(21,128,61,0.85)') : 'rgba(0,0,0,0.3)'}` }} />}
+          {badge?.square === sq && <MoveBadge key={`${fen}-${badge.cls}`} cls={badge.cls} />}
           {showCoords && col === 0 && <span className="pointer-events-none absolute left-0.5 top-0 text-[10px] font-semibold sm:text-xs" style={{ color: light ? theme.dark : theme.light }}>{sq[1]}</span>}
           {showCoords && row === 7 && <span className="pointer-events-none absolute bottom-0 right-1 text-[10px] font-semibold sm:text-xs" style={{ color: light ? theme.dark : theme.light }}>{sq[0]}</span>}
         </div>,
@@ -233,6 +237,20 @@ export function Board({ fen, orientation, movable, onMove, lastMove, heat, previ
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Selo redondo no canto superior direito da casa, com o símbolo da nota. */
+function MoveBadge({ cls }: { cls: MoveClass }) {
+  const info = CLASS_INFO[cls]
+  return (
+    <div
+      title={info.label}
+      className="move-badge pointer-events-none absolute right-[2%] top-[2%] z-10 flex h-[42%] w-[42%] items-center justify-center rounded-full font-black text-white shadow-md ring-2 ring-white/90"
+      style={{ background: info.color, fontSize: 'clamp(9px, 2.4vw, 15px)', lineHeight: 1 }}
+    >
+      {info.symbol}
     </div>
   )
 }

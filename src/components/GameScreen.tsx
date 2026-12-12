@@ -2,9 +2,8 @@ import type { Square } from 'chess.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Board, type Arrow } from './Board'
 import { GameOverDialog, NewGameDialog } from './Dialogs'
-import { CoachFeed, EvalBar, MoveList } from './Panels'
+import { CoachFeed, EvalBar, GradeBadge, MoveList } from './Panels'
 import { newGame, playerMove, replay, resign, undo, uciToMove } from '../game/controller'
-import { CLASS_INFO, type MoveClass } from '../lib/analysis'
 import { levelByElo } from '../lib/bot'
 import { positionHeat, previewMoves } from '../lib/tactics'
 import { useAppState } from '../state/store'
@@ -90,6 +89,16 @@ export function GameScreen({ newRequest }: { newRequest: number }) {
   const terminal = chess?.isCheckmate() ? '#' : chess?.isGameOver() ? '½' : undefined
   const level = game ? levelByElo(game.botElo) : null
   const lastReview = game?.reviews[shownPly]
+  // Desafio: nota do último lance do jogador (sem revelar o melhor lance nem avaliar a máquina).
+  const grades = settings.moveGrades && !!game && game.mode === 'desafio' && playing
+  let myLastPly = 0
+  if (grades) for (let i = moveCount; i >= 1; i--) if (replay(game!, i - 1).turn() === player) { myLastPly = i; break }
+  const myLastReview = grades && myLastPly ? game!.reviews[myLastPly] : undefined
+  // Selo da nota na peça do lance exibido. Treino e partida terminada: todos os lances;
+  // Desafio em andamento: só os lances do jogador.
+  const shownReview = game && shownPly > 0 ? game.reviews[shownPly] : undefined
+  const shownMover = game && shownPly > 0 ? replay(game, shownPly - 1).turn() : null
+  const boardBadge = shownReview && lastMove && (helps || (grades && shownMover === player)) && !blind ? { square: lastMove[1], cls: shownReview.cls } : null
 
   return (
     <>
@@ -105,6 +114,7 @@ export function GameScreen({ newRequest }: { newRequest: number }) {
                 movable={myTurn ? player : null}
                 onMove={(from, to, promo) => playerMove(from, to, promo)}
                 lastMove={lastMove}
+                badge={boardBadge}
                 heat={heat}
                 previewFor={settings.preview && treino && myTurn && !blind ? previewFor : undefined}
                 hidePieces={blind && !peek}
@@ -191,8 +201,9 @@ export function GameScreen({ newRequest }: { newRequest: number }) {
                 </span>
                 {!live && <span className="text-amber-400">Revendo lance {shownPly}</span>}
               </div>
-              {helps && lastReview && <ReviewBadge cls={lastReview.cls} bestSan={lastReview.bestSan} />}
-              <MoveList game={game} viewPly={shownPly} onSelect={(p) => setViewPly(p === moveCount ? null : p)} showReviews={helps} />
+              {helps && lastReview && <GradeBadge cls={lastReview.cls} bestSan={lastReview.bestSan} />}
+              {grades && myLastPly > 0 && (myLastReview ? <GradeBadge prefix="Seu último lance:" cls={myLastReview.cls} /> : <div className="rounded-lg bg-stone-800 px-3 py-2 text-sm text-stone-500">Avaliando seu lance…</div>)}
+              <MoveList game={game} viewPly={shownPly} onSelect={(p) => setViewPly(p === moveCount ? null : p)} showReviews={helps || grades} reviewColor={helps ? undefined : player} />
               {settings.coach && <CoachFeed messages={game.coach.filter((m) => m.ply <= shownPly)} locked={game.mode === 'desafio' && playing} />}
               {treino && myTurn && settings.heatmap && (
                 <p className="text-xs text-stone-500">
@@ -262,14 +273,3 @@ function ClockFace({ clock, side, turn }: { clock: Clock; side: 'w' | 'b'; turn:
   )
 }
 
-function ReviewBadge({ cls, bestSan }: { cls: MoveClass; bestSan?: string }) {
-  const info = CLASS_INFO[cls]
-  return (
-    <div className="flex items-center gap-2 rounded-lg bg-stone-800 px-3 py-2 text-sm">
-      <span className="font-bold" style={{ color: info.color }}>
-        {info.symbol} {info.label}
-      </span>
-      {bestSan && !['best', 'excellent', 'good', 'book', 'brilliant', 'great'].includes(cls) && <span className="text-stone-400">· melhor era {bestSan}</span>}
-    </div>
-  )
-}

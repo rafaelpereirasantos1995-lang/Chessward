@@ -1,5 +1,5 @@
 import { Chess, type Color, type Square } from 'chess.js'
-import { classify, isRealThreat, type PosEval, type Score } from '../lib/analysis'
+import { classify, isRealThreat, type MoveClass, type PosEval, type Score } from '../lib/analysis'
 import { chooseBotMove, levelByElo } from '../lib/bot'
 import { classificationMessage, openingMessages, positionMessages, type CoachMsg } from '../lib/coach'
 import { Engine } from '../lib/engine'
@@ -290,6 +290,55 @@ function harvest(g: GameSession) {
     const mistakes = [...s.mistakes, ...h.mistakes.filter((m) => !known.has(m.id))].slice(-200)
     return { ...s, mistakes, stats: { ...st, moveClasses, openings, harvested: [...st.harvested, g.id].slice(-200) } }
   })
+}
+
+const evalCache = new Map<string, Promise<PosEval | null>>()
+
+/** Avaliação de uma posição com os dois melhores lances (em cache: pode ser pedida antes do lance do jogador). */
+export function evaluatePosition(fen: string): Promise<PosEval | null> {
+  let p = evalCache.get(fen)
+  if (!p) {
+    const terminal = terminalEval(new Chess(fen))
+    p = terminal
+      ? Promise.resolve(terminal)
+      : engines()
+          .analyst.analyze({ fen, depth: ANALYSIS_DEPTH, multipv: 2, options: { UCI_LimitStrength: false } })
+          .then((res) => (res?.lines.length ? { best: res.lines[0].score, second: res.lines[1]?.score, bestUci: res.bestmove, depth: res.lines[0].depth } : null))
+    p.then((v) => v === null && evalCache.delete(fen))
+    evalCache.set(fen, p)
+    if (evalCache.size > 200) evalCache.delete(evalCache.keys().next().value!)
+  }
+  return p
+}
+
+export interface MoveGrade {
+  cls: MoveClass
+  drop: number
+  bestSan?: string
+}
+
+/** Nota de um lance avulso (Testes): compara a posição antes e depois com o motor. */
+export async function gradeMove(fen: string, uci: string): Promise<MoveGrade | null> {
+  const prev = new Chess(fen)
+  const after = new Chess(fen)
+  try {
+    after.move(uciToMove(uci))
+  } catch {
+    return null
+  }
+  const [before, ev] = await Promise.all([evaluatePosition(fen), evaluatePosition(after.fen())])
+  if (!before || !ev) return null
+  const verdict = judgeMove(prev, uciToMove(uci))
+  const { cls, drop } = classify({ before, after: ev, mover: prev.turn(), playedUci: uci, sacrifice: !!verdict && !verdict.mate && verdict.net <= -2, inBook: false })
+  let bestSan: string | undefined
+  if (before.bestUci && before.bestUci !== uci) {
+    try {
+      bestSan = new Chess(fen).move(uciToMove(before.bestUci)).san
+    } catch {
+      bestSan = undefined
+    }
+  }
+  return { cls, drop, bestSan }
 }
 
 /** Avalia (pelas brancas) a posição depois de um lance — usado para aceitar alternativas na revisão de erros. */
