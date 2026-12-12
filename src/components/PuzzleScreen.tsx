@@ -66,8 +66,18 @@ export function PuzzleScreen() {
       const c = new Chess(before)
       c.move({ from, to, promotion })
       setFlash({ fen: c.fen(), uci })
-      setTimeout(() => setFlash(null), 700)
+      // Fica um pouco mais para dar tempo do selo da nota aparecer na peça.
+      setTimeout(() => setFlash(null), settings.moveGrades ? 1400 : 700)
     }
+  }
+
+  // Selo da nota na peça do último lance do jogador: na casa errada durante o "flash" do erro,
+  // ou no lance certo enquanto ele for um dos dois últimos lances exibidos.
+  let boardBadge: { square: Square; cls: MoveGrade['cls'] } | null = null
+  if (grade?.result) {
+    const shown = cur ? cur.puzzle.moves.slice(0, shownStep) : []
+    const recent = flash ? flash.uci === grade.uci : shown.slice(-2).includes(grade.uci)
+    if (recent) boardBadge = { square: grade.uci.slice(2, 4) as Square, cls: grade.result.cls }
   }
 
   const delta = cur?.ratingAfter !== undefined ? cur.ratingAfter - cur.ratingBefore : null
@@ -109,6 +119,7 @@ export function PuzzleScreen() {
           movable={myTurn ? solver : null}
           onMove={onMove}
           lastMove={lastMove}
+          badge={boardBadge}
           heat={heat}
           theme={themeById(settings.boardTheme)}
           pieceSet={settings.pieceSet}

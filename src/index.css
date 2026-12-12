@@ -8,3 +8,13 @@ body {
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Entrada do selo de nota do lance no tabuleiro. */
+@keyframes badge-pop {
+  0% { transform: scale(0.2); opacity: 0; }
+  70% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.move-badge {
+  animation: badge-pop 0.28s ease-out;
+}

@@ -94,6 +94,11 @@ export function GameScreen({ newRequest }: { newRequest: number }) {
   let myLastPly = 0
   if (grades) for (let i = moveCount; i >= 1; i--) if (replay(game!, i - 1).turn() === player) { myLastPly = i; break }
   const myLastReview = grades && myLastPly ? game!.reviews[myLastPly] : undefined
+  // Selo da nota na peça do lance exibido. Treino e partida terminada: todos os lances;
+  // Desafio em andamento: só os lances do jogador.
+  const shownReview = game && shownPly > 0 ? game.reviews[shownPly] : undefined
+  const shownMover = game && shownPly > 0 ? replay(game, shownPly - 1).turn() : null
+  const boardBadge = shownReview && lastMove && (helps || (grades && shownMover === player)) && !blind ? { square: lastMove[1], cls: shownReview.cls } : null
 
   return (
     <>
@@ -109,6 +114,7 @@ export function GameScreen({ newRequest }: { newRequest: number }) {
                 movable={myTurn ? player : null}
                 onMove={(from, to, promo) => playerMove(from, to, promo)}
                 lastMove={lastMove}
+                badge={boardBadge}
                 heat={heat}
                 previewFor={settings.preview && treino && myTurn && !blind ? previewFor : undefined}
                 hidePieces={blind && !peek}
